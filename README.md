@@ -1,6 +1,8 @@
 # 日食记 · 网页版（0.9.4-web.2）
 
-在线地址：**https://sevench.github.io/shiji-web/**
+在线地址（Cloudflare Pages）：**https://shiji-web-ebx.pages.dev/**
+
+源码仓库：https://github.com/SeVeNch/shiji-web （另有一个 GitHub Pages 镜像 https://sevench.github.io/shiji-web/ ，以 Cloudflare 为准）
 
 和 iOS 版共用同一个 Supabase 账号与数据。纯静态站点：原生 ES Module、无构建步骤、无第三方依赖，放到任意静态托管就能用。
 
@@ -15,14 +17,22 @@ python3 -m http.server 8000
 用手机测的话：电脑和手机连同一个 Wi-Fi，手机访问 `http://<电脑局域网 IP>:8000`。
 语音识别（`SpeechRecognition`）和剪贴板等功能要求 `localhost` 或 HTTPS。
 
-## 上线（GitHub Pages）
+## 上线（Cloudflare Pages）
 
-- 仓库：https://github.com/SeVeNch/shiji-web （`main` 分支根目录）
-- Pages 已开启：Settings → Pages → Deploy from a branch → `main` / `/ (root)`，push 后自动构建，约 1 分钟生效。
+- 线上地址：https://shiji-web-ebx.pages.dev/ （Cloudflare Pages 项目 `shiji-web`，账号 5083d0bcb8e0f2bfda7e73f3c2b064b6，生产分支 `main`）。
+- 更新部署（本机已登录 wrangler OAuth，凭据在 `~/Library/Preferences/.wrangler/config/default.toml`）：
+
+```bash
+cd shijiweb
+rsync -a --exclude .git --exclude .gitignore --exclude .DS_Store ./ /tmp/shiji_deploy/
+npx --yes wrangler@latest pages deploy /tmp/shiji_deploy --project-name shiji-web --branch main --commit-dirty=true
+```
+
+- 源码同步到 GitHub（`SeVeNch/shiji-web`，`main`）后，GitHub Pages 镜像也会自动重建：https://sevench.github.io/shiji-web/ 。
 - `js/config.js` 里的 `SUPABASE_URL` / `SUPABASE_KEY` 是 publishable key，可公开，数据隔离靠 Supabase RLS；换项目时改这里。
 - 不需要配置 DeepSeek 的 Key——Key 由每个用户在「我的 → 识别服务」里自己填，只存在浏览器 `localStorage`，不会上传到 Supabase。
 
-> 注：不要用 Supabase Storage 托管这个站点。Storage 的公共桶会把 `.html` 以 `text/plain` 返回（防钓鱼策略），浏览器只会显示源码；Supabase 本身也不提供静态网站托管。网页托管走 GitHub Pages，Supabase 只当数据库 / 登录 / 上传接口。
+> 注：不要用 Supabase Storage 托管这个站点。Storage 的公共桶会把 `.html` 以 `text/plain` 返回（防钓鱼策略），浏览器只会显示源码；Supabase 本身也不提供静态网站托管。网页托管走 Cloudflare Pages，Supabase 只当数据库 / 登录 / 上传接口。
 
 ## 和 iOS 版的数据关系
 
