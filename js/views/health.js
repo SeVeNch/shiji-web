@@ -1,0 +1,201 @@
+// 日食记网页版 · 健康 tab（喝水 / 身体测量·体重 / 近 7 天摄入与消耗 / 网页版说明）
+// 心率、血氧、睡眠、步数只留在 iPhone 本机，不上传云端，网页版看不到。
+
+import {
+  store, todayKey, waterTotalOfDay, waterTarget, avgWeightRecent7,
+  intakeTotalOfDay, burnKcal, addBody, deleteBody, restoreBody,
+} from '../store.js';
+import { openWaterSheet } from './water.js';
+import { shellHtml } from './shell.js';
+import { rerender } from '../bus.js';
+import { friendlyError } from '../supabase.js';
+import { icon, iconSolid, openSheet, closeSheet, toast } from '../ui.js';
+import {
+  esc, naturalDayKey, fmtMonthDay, fmtTime, toLocalInputValue, fromLocalInputValue, round0,
+} from '../util.js';
+
+export function renderHealth(app) {
+  const content = `<div class="page">
+    ${waterCardHtml()}
+    ${weightCardHtml()}
+    ${weekChartHtml()}
+    ${noteCardHtml()}
+  </div>`;
+  app.innerHTML = shellHtml({ title: '健康', content, active: 'health' });
+  bindHealth(app);
+}
+
+function waterCardHtml() {
+  const total = waterTotalOfDay(todayKey());
+  const target = waterTarget();
+  const ratio = target > 0 ? Math.min(Math.max(total / target, 0), 1) : 0;
+  const left = target - Math.round(total);
+  return `<button type="button" class="card health-card" id="health-water">
+    <div class="hc-head"><span class="hc-title">${iconSolid('drop', 'accent')}<span>喝水</span></span><span class="grow"></span>${icon('chevronRight', 'faint')}</div>
+    <div class="hc-big"><span class="num">${round0(total)}</span><span class="unit">/ ${target} 毫升</span></div>
+    <div class="progress"><div class="progress-fill accent ${ratio > 0 ? 'on' : ''}" style="width:${(ratio * 100).toFixed(1)}%"></div></div>
+    <div class="muted sm">${left > 0 ? `今天还差 ${left} 毫升` : '今天的目标已经达成'}</div>
+  </button>`;
+}
+
+function weightCardHtml() {
+  const list = store.body
+    .filter(r => !r.deleted_at)
+    .slice()
+    .sort((a, b) => new Date(b.measured_at) - new Date(a.measured_at));
+  const latest = list[0];
+  const prev = list[1];
+  const avg = avgWeightRecent7();
+  const diff = latest && prev ? Number(latest.weight_kg) - Number(prev.weight_kg) : null;
+  const trend = diff == null ? '' : `比上次 ${diff >= 0 ? '+' : ''}${diff.toFixed(1)} 公斤`;
+  const avgText = avg ? `近 7 天平均 ${avg.toFixed(1)} 公斤` : '';
+  return `<div class="card health-card">
+    <div class="hc-head">
+      <span class="hc-title">${icon('scale', 'accent')}<span>身体测量</span></span>
+      <span class="grow"></span>
+      <button type="button" class="add-circle" id="health-add-weight" aria-label="记录体重">${icon('plus')}</button>
+    </div>
+    ${latest ? `<div class="hc-big"><span class="num">${Number(latest.weight_kg).toFixed(1)}</span><span class="unit">公斤</span></div>
+      <div class="muted sm">${esc([trend, avgText].filter(Boolean).join(' · '))}</div>` : '<div class="muted">还没有体重记录。点右上角加一条。</div>'}
+    ${list.length ? `<div class="weight-list">${list.slice(0, 12).map(r => `
+      <div class="weight-row">
+        <span class="weight-date">${fmtMonthDay(r.measured_at)} ${fmtTime(r.measured_at)}</span>
+        <span class="grow"></span>
+        <span class="weight-val">${Number(r.weight_kg).toFixed(1)} 公斤</span>
+        <button type="button" class="icon-btn sm" data-del-weight="${r.id}" aria-label="删除这条体重">${icon('trash')}</button>
+      </div>`).join('')}</div>` : ''}
+  </div>`;
+}
+
+function weekChartHtml() {
+  const now = new Date();
+  const days = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i, 12);
+    const key = naturalDayKey(d);
+    days.push({ key, date: d, intake: intakeTotalOfDay(key), burn: burnKcal(key) });
+  }
+  const max = Math.max(1, ...days.map(x => Math.max(x.intake, x.burn)));
+  return `<div class="card health-card">
+    <div class="hc-head"><span class="hc-title">${icon('flame', 'accent')}<span>近 7 天摄入与消耗</span></span></div>
+    <div class="week-legend">
+      <span><i style="background:var(--accent)"></i>摄入</span>
+      <span><i style="background:var(--ink3)"></i>消耗</span>
+      <span class="grow"></span>
+      <span class="muted sm">大卡</span>
+    </div>
+    <div class="week-chart">${days.map(x => `
+      <div class="week-col">
+        <div class="week-bars">
+          <div class="week-bar" style="height:${Math.round(x.intake / max * 100)}%;background:var(--accent)"></div>
+          <div class="week-bar" style="height:${Math.round(x.burn / max * 100)}%;background:var(--ink3)"></div>
+        </div>
+        <div class="week-day">${x.date.getMonth() + 1}/${x.date.getDate()}</div>
+      </div>`).join('')}</div>
+    <div class="muted sm">消耗 = 基础代谢 + 手表活动（iOS 版推上来）+ 手动运动。没戴表的日子只算基础代谢。</div>
+  </div>`;
+}
+
+function noteCardHtml() {
+  return `<div class="card health-card">
+    <div class="hc-head"><span class="hc-title">${icon('info', 'accent')}<span>网页版能看到什么</span></span></div>
+    <ul class="note-list muted sm">
+      <li>饮食、喝水、运动、体重和活动能量都存在同一个云端账号里，和 iOS 版通用。</li>
+      <li>手表活动能量由 iOS 版从苹果健康同步上来，网页版只读。</li>
+      <li>心率、血氧、睡眠、步数只留在 iPhone 本机，不上传，网页版看不到。</li>
+    </ul>
+  </div>`;
+}
+
+function bindHealth(app) {
+  const page = app.querySelector('.page');
+  if (!page) return;
+  page.addEventListener('click', async (ev) => {
+    if (ev.target.closest('#health-water')) { openWaterSheet(); return; }
+    if (ev.target.closest('#health-add-weight')) { openWeightSheet(); return; }
+    const del = ev.target.closest('[data-del-weight]');
+    if (del) await removeWeight(del.dataset.delWeight);
+  });
+}
+
+async function removeWeight(id) {
+  try {
+    const rec = await deleteBody(id);
+    if (!rec) return;
+    rerender();
+    toast('已删除这条体重', {
+      actionLabel: '撤销',
+      onAction: async () => {
+        try { await restoreBody(id); rerender(); }
+        catch (e) { toast('撤销失败：' + friendlyError(e)); }
+      },
+    });
+  } catch (e) { toast('没删掉：' + friendlyError(e)); }
+}
+
+// MARK: - 记录体重弹层
+
+let weightDraft = null;
+
+function openWeightSheet() {
+  weightDraft = { text: '', at: new Date(), saving: false, error: '' };
+  showWeightSheet();
+}
+
+function showWeightSheet() {
+  const d = weightDraft;
+  if (!d) return;
+  const body = `<div class="form-sheet">
+    <label class="field">
+      <span class="field-label">体重</span>
+      <div class="unit-input big"><input class="input" id="wt-val" inputmode="decimal" placeholder="96.4" value="${esc(d.text)}"><span>公斤</span></div>
+    </label>
+    <label class="field">
+      <span class="field-label">什么时候称的</span>
+      <input class="input" id="wt-at" type="datetime-local" value="${toLocalInputValue(d.at)}">
+    </label>
+    ${d.error ? `<div class="form-msg error" role="alert">${esc(d.error)}</div>` : ''}
+    <button type="button" class="btn btn-primary btn-block" id="wt-save" ${d.saving ? 'disabled' : ''}>${d.saving ? '正在保存…' : '保存'}</button>
+  </div>`;
+  openSheet({
+    title: '记录体重',
+    body,
+    onOpen: (root) => {
+      const el = root.querySelector('.sheet-body');
+      if (!el) return;
+      el.addEventListener('input', (ev) => {
+        const t = ev.target;
+        if (!weightDraft) return;
+        if (t.id === 'wt-val') weightDraft.text = t.value;
+        else if (t.id === 'wt-at') weightDraft.at = fromLocalInputValue(t.value);
+      });
+      el.addEventListener('change', (ev) => {
+        if (weightDraft && ev.target.id === 'wt-at') weightDraft.at = fromLocalInputValue(ev.target.value);
+      });
+      el.addEventListener('click', async (ev) => {
+        if (!ev.target.closest('#wt-save') || !weightDraft || weightDraft.saving) return;
+        const kg = Number(weightDraft.text);
+        if (!(kg >= 20 && kg <= 300)) {
+          weightDraft.error = '体重要在 20 到 300 公斤之间';
+          showWeightSheet();
+          return;
+        }
+        weightDraft.saving = true;
+        weightDraft.error = '';
+        const btn = el.querySelector('#wt-save');
+        if (btn) { btn.disabled = true; btn.textContent = '正在保存…'; }
+        try {
+          await addBody(Math.round(kg * 10) / 10, weightDraft.at);
+          weightDraft = null;
+          closeSheet();
+          rerender();
+          toast('已记下体重');
+        } catch (e) {
+          weightDraft.saving = false;
+          weightDraft.error = '没存上：' + friendlyError(e);
+          showWeightSheet();
+        }
+      });
+    },
+  });
+}

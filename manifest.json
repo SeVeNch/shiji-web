@@ -1,0 +1,25 @@
+{
+  "name": "日食记",
+  "short_name": "日食记",
+  "description": "记饮食、喝水、运动和体重，和 iOS 版共用账号。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F2F2F5",
+  "theme_color": "#1F6F5C",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-180.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ]
+}
