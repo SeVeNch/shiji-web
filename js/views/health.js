@@ -1,5 +1,5 @@
-// 日食记网页版 · 健康 tab（喝水 / 身体测量·体重 / 近 7 天摄入与消耗 / 网页版说明）
-// 心率、血氧、睡眠、步数只留在 iPhone 本机，不上传云端，网页版看不到。
+// 日食记网页版 · 健康 tab（喝水 / 身体测量·体重 / 心率 / 睡眠 / 近 7 天摄入与消耗 / 网页版说明）
+// 体重、心率、睡眠可由快捷指令每天上传（心率、睡眠需要 Apple Watch）；血氧、步数仍只留在 iPhone 本机。
 
 import {
   store, todayKey, waterTotalOfDay, waterTarget, avgWeightRecent7,
@@ -18,6 +18,8 @@ export function renderHealth(app) {
   const content = `<div class="page">
     ${waterCardHtml()}
     ${weightCardHtml()}
+    ${heartCardHtml()}
+    ${sleepCardHtml()}
     ${weekChartHtml()}
     ${noteCardHtml()}
   </div>`;
@@ -67,6 +69,90 @@ function weightCardHtml() {
   </div>`;
 }
 
+function yesterdayKey() {
+  const d = new Date();
+  d.setDate(d.getDate() - 1);
+  return naturalDayKey(d);
+}
+
+function shortDayLabel(key) {
+  if (key === todayKey()) return '今天';
+  if (key === yesterdayKey()) return '昨天';
+  return `${Number(key.slice(5, 7))}月${Number(key.slice(8, 10))}日`;
+}
+
+function hasHr(h) {
+  return h && (h.resting_hr != null || h.hr_avg != null || h.hr_min != null || h.hr_max != null);
+}
+
+function sleepMinutesOf(h) {
+  if (!h) return null;
+  if (h.sleep_minutes != null) return Number(h.sleep_minutes);
+  if (h.sleep_start && h.sleep_end) {
+    const m = Math.round((new Date(h.sleep_end).getTime() - new Date(h.sleep_start).getTime()) / 60000);
+    return m > 0 ? m : null;
+  }
+  return null;
+}
+
+function heartCardHtml() {
+  const keys = Object.keys(store.health || {}).filter(k => hasHr(store.health[k])).sort().reverse();
+  const key = keys[0];
+  const h = key ? store.health[key] : null;
+  if (!h) {
+    return `<div class="card health-card">
+      <div class="hc-head"><span class="hc-title">${icon('heart', 'accent')}<span>心率</span></span></div>
+      <div class="muted">还没有心率数据。在快捷指令里跑一次「上传健康数据」就有了（需要戴 Apple Watch）。</div>
+    </div>`;
+  }
+  let bigVal; let bigLabel;
+  if (h.resting_hr != null) { bigVal = Number(h.resting_hr); bigLabel = '静息心率'; }
+  else if (h.hr_avg != null) { bigVal = Number(h.hr_avg); bigLabel = '平均心率'; }
+  else if (h.hr_max != null) { bigVal = Number(h.hr_max); bigLabel = '最高心率'; }
+  else { bigVal = Number(h.hr_min); bigLabel = '最低心率'; }
+  const details = [];
+  if (h.hr_avg != null && Number(h.hr_avg) !== bigVal) details.push(`平均 ${round0(h.hr_avg)}`);
+  if (h.hr_min != null && Number(h.hr_min) !== bigVal) details.push(`最低 ${round0(h.hr_min)}`);
+  if (h.hr_max != null && Number(h.hr_max) !== bigVal) details.push(`最高 ${round0(h.hr_max)}`);
+  return `<div class="card health-card">
+    <div class="hc-head">
+      <span class="hc-title">${icon('heart', 'accent')}<span>心率</span></span>
+      <span class="grow"></span>
+      <span class="muted sm">${shortDayLabel(key)}</span>
+    </div>
+    <div class="hc-big"><span class="num">${round0(bigVal)}</span><span class="unit">次/分 · ${bigLabel}</span></div>
+    <div class="muted sm">${details.length ? details.join(' · ') : `${bigLabel}，没有更多全天数据`}</div>
+  </div>`;
+}
+
+function sleepCardHtml() {
+  const keys = Object.keys(store.health || {}).filter(k => sleepMinutesOf(store.health[k]) != null).sort().reverse();
+  const key = keys[0];
+  const h = key ? store.health[key] : null;
+  if (!h) {
+    return `<div class="card health-card">
+      <div class="hc-head"><span class="hc-title">${icon('moon', 'accent')}<span>睡眠</span></span></div>
+      <div class="muted">还没有睡眠数据。在快捷指令里跑一次「上传健康数据」就有了（需要戴 Apple Watch 睡觉）。</div>
+    </div>`;
+  }
+  const mins = sleepMinutesOf(h) || 0;
+  const hrs = Math.floor(mins / 60);
+  const restM = mins % 60;
+  const label = (key === todayKey() || key === yesterdayKey()) ? '昨晚' : `${shortDayLabel(key)} 醒来`;
+  const when = (h.sleep_start && h.sleep_end)
+    ? `${fmtTime(h.sleep_start)} 入睡 · ${fmtTime(h.sleep_end)} 起床`
+    : '';
+  return `<div class="card health-card">
+    <div class="hc-head">
+      <span class="hc-title">${icon('moon', 'accent')}<span>睡眠</span></span>
+      <span class="grow"></span>
+      <span class="muted sm">${label}</span>
+    </div>
+    <div class="hc-big"><span class="num">${hrs}</span><span class="unit">小时</span><span class="num">${restM}</span><span class="unit">分</span></div>
+    <div class="muted sm">${when || '只记了总时长'}</div>
+  </div>`;
+}
+
 function weekChartHtml() {
   const now = new Date();
   const days = [];
@@ -100,9 +186,9 @@ function noteCardHtml() {
   return `<div class="card health-card">
     <div class="hc-head"><span class="hc-title">${icon('info', 'accent')}<span>网页版能看到什么</span></span></div>
     <ul class="note-list muted sm">
-      <li>饮食、喝水、运动、体重和活动能量都存在同一个云端账号里，和 iOS 版通用。</li>
+      <li>饮食、喝水、运动、体重、心率、睡眠和活动能量都存在同一个云端账号里，和 iOS 版通用。</li>
       <li>手表活动能量由 iOS 版从苹果健康同步上来，网页版只读。</li>
-      <li>心率、血氧、睡眠、步数只留在 iPhone 本机，不上传，网页版看不到。</li>
+      <li>体重、心率、睡眠由快捷指令每天上传（心率、睡眠需要戴 Apple Watch）；血氧、步数等仍只留在 iPhone 本机，网页版看不到。</li>
     </ul>
   </div>`;
 }

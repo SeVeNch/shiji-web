@@ -85,6 +85,7 @@ export const store = {
   water: [],
   body: [],
   energy: {},        // dayKey -> active_kcal（iOS 每晚推上来）
+  health: {},        // dayKey -> daily_health 行（心率/睡眠，快捷指令上传）
   chat: [],          // [{id, role, kind, text, createdAt}]
   loaded: false,
   syncError: '',
@@ -161,6 +162,17 @@ export async function loadAll() {
     store.energy = {};
     for (const r of energyRows) {
       if (r?.day_key) store.energy[r.day_key] = Number(r.active_kcal) || 0;
+    }
+    // daily_health 是 v0.9.4-web.3 新表，可能还没建；失败就当空
+    let healthRows = [];
+    try {
+      healthRows = await fetchAllForUser('daily_health', uid0);
+    } catch (e) {
+      console.warn('daily_health 读取失败（可能表未建）', e);
+    }
+    store.health = {};
+    for (const r of healthRows) {
+      if (r?.day_key) store.health[r.day_key] = r;
     }
     store.chat = loadChat();
     store.ui.selectedDayKey = dayKeyOf(new Date(), store.profile);

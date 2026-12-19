@@ -1,4 +1,4 @@
-# 日食记 · 网页版（0.9.4-web.2）
+# 日食记 · 网页版（0.9.4-web.3）
 
 在线地址（Cloudflare Pages）：**https://shiji-web-ebx.pages.dev/**
 
@@ -36,15 +36,19 @@ npx --yes wrangler@latest pages deploy /tmp/shiji_deploy --project-name shiji-we
 
 ## 和 iOS 版的数据关系
 
-- 网页读写：`profiles`、`intake_records`、`activity_records`、`water_records`、`body_records`。
+- 网页读写：`profiles`、`intake_records`、`activity_records`、`water_records`、`body_records`、`daily_health`。
 - 网页**只读** `daily_energy`（按天的手表活动能量），写入有两个来源：
   1. iOS 0.9.4+ 从 HealthKit 统计后同步上传；
   2. iPhone「快捷指令」每天调 `ingest_daily_energy` RPC（凭网页「我的 → 快捷指令上传」里显示的令牌），不登录也能写入。
+- `daily_health`（按天，`day_key` 主键）：`resting_hr` 静息心率、`hr_avg / hr_min / hr_max` 全天平均/最低/最高、`sleep_minutes` 睡眠总分钟、`sleep_start / sleep_end` 入睡起床时间。由快捷指令调 `ingest_daily_health` 写入；字段传空字符串就当没这项，已存的值不会被空值覆盖。
+- 快捷指令上传的体重也进 `body_records`（`source='shortcut'`）：同一天已有记录就覆盖数值，没有就新建一条（网页的体重卡、趋势、基础代谢重算直接可用）。
 - 网页本身拿不到 HealthKit，这是浏览器限制；所以健康数据由 iOS / 快捷指令做桥。
 - 云端 RPC（`js/views/me.js` 用到 `get_health_upload_token` / `rotate_health_upload_token`）：
   - `ingest_daily_energy(p_token, p_day, p_kcal)`：`SECURITY DEFINER`，校验令牌后 upsert `daily_energy(user_id, day_key)`；
+  - `ingest_daily_health(p_token, p_day, p_weight_kg, p_resting_hr, p_hr_avg, p_hr_min, p_hr_max, p_sleep_start, p_sleep_end, p_sleep_minutes)`：全部按文本收，空串当没传；睡眠时长不传时用起止时间算；返回 `{ok, saved:[...], ...}`，失败给 `bad_token / bad_day / bad_value / bad_time / bad_weight / bad_hr / bad_sleep / no_data`；
   - `get_health_upload_token()`：登录态读取/首次生成自己的 64 位令牌；
   - `rotate_health_upload_token()`：重新生成，旧令牌立即失效。
+- SQL 全部在 `../cloud/schema.sql`（第 6~8 段）。
 - 快捷指令搭建步骤见本地 `design/日食记-快捷指令上传健康数据-教程.md`。
 
 ## 目录结构
@@ -68,6 +72,6 @@ js/
 
 ## 已知限制
 
-- 浏览器读不到 HealthKit；手表活动能量要靠 iOS 同步或快捷指令上传。
+- 浏览器读不到 HealthKit；手表活动能量、心率、睡眠、快捷指令体重都要靠 iOS 同步或快捷指令上传（心率和睡眠需要 Apple Watch）。
 - 语音输入依赖 Web Speech API：Chrome / Edge / Safari 支持程度不一，不支持时会提示并留在键盘输入。
 - 清空云端（我的 → 清空云端全部记录）会同时清掉 iOS 端同步前的数据，下一步同步后 iOS 端也会变空。

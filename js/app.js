@@ -57,7 +57,7 @@ function render() {
       await signOut();
       store.profile = null;
       store.intake = []; store.activity = []; store.water = []; store.body = [];
-      store.energy = {}; store.chat = []; store.loaded = false;
+      store.energy = {}; store.health = {}; store.chat = []; store.loaded = false;
       store.ui.bootError = '';
       store.ui.tab = 'chat';
       rerender();

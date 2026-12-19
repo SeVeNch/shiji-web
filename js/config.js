@@ -7,4 +7,4 @@ export const SUPABASE_KEY = 'sb_publishable_T95SF1I43O76ne6Lck2PkQ_rFWiqcOp';
 export const DEEPSEEK_URL = 'https://api.deepseek.com/chat/completions';
 export const DEEPSEEK_MODEL = 'deepseek-flash';
 
-export const APP_VERSION = '0.9.4-web.2';
+export const APP_VERSION = '0.9.4-web.3';

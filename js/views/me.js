@@ -107,7 +107,7 @@ export function renderMe(app) {
     </div>
 
     <button type="button" class="btn btn-ghost btn-block" id="me-signout">退出登录</button>
-    <div class="muted sm center foot-note">数据存在你自己的云端账号里。心率、血氧、睡眠、步数只留在 iPhone 本机，网页版看不到。</div>
+    <div class="muted sm center foot-note">数据存在你自己的云端账号里。心率、睡眠由快捷指令上传；血氧、步数只留在 iPhone 本机，网页版看不到。</div>
   </div>`;
 
   app.innerHTML = shellHtml({ title: '我的', content, active: 'me' });
@@ -139,6 +139,7 @@ function resetStore() {
   store.water = [];
   store.body = [];
   store.energy = {};
+  store.health = {};
   store.chat = [];
   store.loaded = false;
   store.syncError = '';
@@ -309,6 +310,7 @@ async function resetCloud() {
     ['water_records', { user_id: `eq.${uid0}` }],
     ['body_records', { user_id: `eq.${uid0}` }],
     ['daily_energy', { user_id: `eq.${uid0}` }],
+    ['daily_health', { user_id: `eq.${uid0}` }],
     ['profiles', { id: `eq.${uid0}` }],
   ];
   let failed = '';
@@ -316,7 +318,7 @@ async function resetCloud() {
     try {
       await deleteRows(table, query);
     } catch (e) {
-      if (table === 'daily_energy') continue; // v0.9.4 新表，可能还没建
+      if (table === 'daily_energy' || table === 'daily_health') continue; // 后加的表，可能还没建
       failed = table;
       console.warn('清空失败', table, e);
     }
