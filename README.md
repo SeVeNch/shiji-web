@@ -45,6 +45,7 @@ npx --yes wrangler@latest pages deploy /tmp/shiji_deploy --project-name shiji-we
 - 网页本身拿不到 HealthKit，这是浏览器限制；所以健康数据由 iOS / 快捷指令做桥。
 - 云端 RPC（`js/views/me.js` 用到 `get_health_upload_token` / `rotate_health_upload_token`）：
   - `ingest_daily_energy(p_token, p_day, p_kcal)`：`SECURITY DEFINER`，校验令牌后 upsert `daily_energy(user_id, day_key)`；
+  - `ingest_body_weight(p_token, p_weight_kg, p_measured_at)`：体重单独上传，带样本自己的测量时间；同一天（上海时区）只留一条，已有就改，其余同日重复软删；返回 `{ok, action, day, weight_kg, measured_at, deduped}`；
   - `ingest_daily_health(p_token, p_day, p_weight_kg, p_resting_hr, p_hr_avg, p_hr_min, p_hr_max, p_sleep_start, p_sleep_end, p_sleep_minutes)`：全部按文本收，空串当没传；睡眠时长不传时用起止时间算；返回 `{ok, saved:[...], ...}`，失败给 `bad_token / bad_day / bad_value / bad_time / bad_weight / bad_hr / bad_sleep / no_data`；
   - `get_health_upload_token()`：登录态读取/首次生成自己的 64 位令牌；
   - `rotate_health_upload_token()`：重新生成，旧令牌立即失效。
